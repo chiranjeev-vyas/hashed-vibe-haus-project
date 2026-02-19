@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { researchCompany } from "@/lib/ingestion/orchestrator";
 import { generateInsights } from "@/lib/ai/ai";
+import { hasLLM } from "@/lib/ai/llm";
 import { supabase } from "@/lib/supabase";
 import type { Entity, AIInsights, WrapperType } from "@/lib/types";
 
@@ -19,9 +20,9 @@ function dbEnvError(): { error: string; details: string } | null {
   return null;
 }
 
-/** When true, we skip AI research and save a minimal entity + pipeline row (no Anthropic key needed). */
-function hasAnthropicKey(): boolean {
-  return !!process.env.ANTHROPIC_API_KEY?.trim();
+/** When true, we run full AI research (Azure OpenAI or Anthropic). When false, save minimal entity only. */
+function useAI(): boolean {
+  return hasLLM();
 }
 
 export async function POST(request: Request) {
@@ -95,11 +96,11 @@ export async function POST(request: Request) {
       }
     }
 
-    const useAi = hasAnthropicKey();
+    const useAi = useAI();
     let insights: AIInsights | null = null;
 
     if (useAi) {
-      // 2a. Run research + AI (requires ANTHROPIC_API_KEY)
+      // 2a. Run research + AI (requires Azure OpenAI or ANTHROPIC_API_KEY)
       const research = await researchCompany({
         name: trimmedName,
         website: trimmedWebsite || undefined,
@@ -205,7 +206,7 @@ export async function POST(request: Request) {
         twitter_handle: twitterHandle?.replace(/^@/, "") || null,
         category: [],
         description: null,
-        overview: "Added without AI research. Add ANTHROPIC_API_KEY to .env.local for auto-generated insights.",
+        overview: "Added without AI research. Add Azure OpenAI or ANTHROPIC_API_KEY to .env.local for auto-generated insights.",
         fit_score: 50,
         fit_score_breakdown: null,
         raw_data: null,
@@ -241,7 +242,7 @@ export async function POST(request: Request) {
     return NextResponse.json({
       ...fullEntity,
       addedWithoutResearch: true,
-      message: "Company saved to DB. Add ANTHROPIC_API_KEY for AI-generated insights next time.",
+      message: "Company saved to DB. Add Azure OpenAI or ANTHROPIC_API_KEY for AI-generated insights next time.",
     });
   } catch (e) {
     const details = e instanceof Error ? e.message : String(e);

@@ -2,7 +2,7 @@
  * Test ingestion + AI insights.
  * Run: npx tsx src/scripts/test-ingestion.ts
  *   or: npm run test:ingestion
- * Loads .env.local from project root. Requires ANTHROPIC_API_KEY; optional: FIRECRAWL_API_KEY, SERPAPI_API_KEY, TWITTER_BEARER_TOKEN
+ * Loads .env.local from project root. Requires Azure OpenAI (4o-mini) or ANTHROPIC_API_KEY; optional: FIRECRAWL_API_KEY, SERPAPI_API_KEY, TWITTER_BEARER_TOKEN
  */
 
 import { readFileSync, existsSync } from "node:fs";

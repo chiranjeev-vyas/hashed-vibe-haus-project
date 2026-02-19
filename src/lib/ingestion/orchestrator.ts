@@ -1,6 +1,7 @@
 import { scrapeWebsite } from "./website";
 import { searchCompanyInfo, GoogleSearchResult } from "./google";
 import { fetchTwitterProfile, TwitterResult } from "./twitter";
+import { fetchTwitterProfileFromSocialApi, hasSocialApiKey } from "./social-api";
 import { enrichCompanyByDomain, ProxycurlCompany } from "./proxycurl";
 import { fetchGitHubOrg, fetchOrgRepos, GitHubOrgResult, GitHubRepo } from "./github";
 import { listLumaEvents, LumaEvent } from "./luma";
@@ -30,11 +31,15 @@ export async function researchCompany(
   input: ResearchInput
 ): Promise<ResearchResult> {
   const errors: string[] = [];
+  const fetchTwitter = hasSocialApiKey()
+    ? fetchTwitterProfileFromSocialApi
+    : fetchTwitterProfile;
+
   const [websiteSettled, googleSettled, twitterSettled] = await Promise.allSettled([
     input.website ? scrapeWebsite(input.website) : Promise.resolve(null),
     searchCompanyInfo(input.name),
     input.twitterHandle
-      ? fetchTwitterProfile(input.twitterHandle)
+      ? fetchTwitter(input.twitterHandle)
       : Promise.resolve(null),
   ]);
 

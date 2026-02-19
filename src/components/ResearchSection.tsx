@@ -2,7 +2,7 @@ import { useCRM } from '@/contexts/CRMContext';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, TrendingUp, Bookmark, Calendar, UserPlus } from 'lucide-react';
+import { Search, TrendingUp, Bookmark, Calendar, UserPlus, AtSign } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -20,6 +20,9 @@ export default function ResearchSection() {
   const [newWebsite, setNewWebsite] = useState('');
   const [newTwitter, setNewTwitter] = useState('');
   const [researchLoading, setResearchLoading] = useState(false);
+
+  const [twitterHandlesInput, setTwitterHandlesInput] = useState('');
+  const [twitterFetchLoading, setTwitterFetchLoading] = useState(false);
 
   const searchTrimmed = researchQuery.trim();
   const { data: entities = [], isLoading: entitiesLoading } = useQuery({
@@ -119,7 +122,7 @@ export default function ResearchSection() {
                   if (data?.existing) {
                     toast.success('Company already in DB — showing existing.');
                   } else if (data?.addedWithoutResearch) {
-                    toast.success(data?.message ?? 'Company saved to DB. Add ANTHROPIC_API_KEY for AI insights.');
+                    toast.success(data?.message ?? 'Company saved to DB. Add Azure OpenAI or ANTHROPIC_API_KEY for AI insights.');
                   } else {
                     toast.success('Company added to DB and pipeline.');
                   }
@@ -138,6 +141,75 @@ export default function ResearchSection() {
               }}
             >
               {researchLoading ? 'Researching & saving…' : 'Research & add to pipeline'}
+            </Button>
+          </CardContent>
+        </Card>
+
+        {/* Add by Twitter handles (Social API) — one or multiple */}
+        <Card className="bg-card border-border border-primary/20">
+          <CardHeader className="p-4 pb-2">
+            <div className="flex items-center gap-2">
+              <AtSign className="w-4 h-4 text-primary" />
+              <CardTitle className="text-xs font-semibold font-mono">Add by Twitter handles (Social API)</CardTitle>
+              <span className="text-[10px] font-mono text-primary bg-primary/10 px-1.5 py-0.5 rounded">SOCIALAPI_API_KEY</span>
+            </div>
+            <p className="text-[10px] text-muted-foreground mt-0.5">Enter one or more Twitter handles (comma or space separated). Fetches from Social API and saves each as an entity + pipeline lead.</p>
+          </CardHeader>
+          <CardContent className="p-4 pt-0 space-y-3">
+            <div className="grid gap-2">
+              <label className="text-[10px] font-mono text-muted-foreground">Twitter handle(s)</label>
+              <Input
+                placeholder="@eigenlayer, @0xPolygon, polygon"
+                value={twitterHandlesInput}
+                onChange={(e) => setTwitterHandlesInput(e.target.value)}
+                className="h-8 text-xs font-mono"
+              />
+            </div>
+            <Button
+              size="sm"
+              className="h-8"
+              disabled={twitterFetchLoading || !twitterHandlesInput.trim()}
+              onClick={async () => {
+                setTwitterFetchLoading(true);
+                try {
+                  const handles = twitterHandlesInput
+                    .split(/[\s,]+/)
+                    .map((h) => h.trim())
+                    .filter(Boolean);
+                  const res = await fetch('/api/twitter/fetch-and-save', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ handles }),
+                  });
+                  const data = await res.json();
+                  if (!res.ok) {
+                    toast.error(data?.error || 'Failed');
+                    if (data?.details) toast.error(data.details);
+                    return;
+                  }
+                  const n = data?.created?.length ?? 0;
+                  if (n > 0) {
+                    toast.success(data?.message ?? `Saved ${n} account(s) to DB.`);
+                    setTwitterHandlesInput('');
+                    refetchLeads();
+                    queryClient.invalidateQueries({ queryKey: ['entities-research'] });
+                    queryClient.invalidateQueries({ queryKey: ['entities-leadgen'] });
+                    setActiveView('pipeline');
+                  }
+                  if (data?.failed?.length > 0) {
+                    data.failed.forEach((f: { handle: string; reason: string }) => toast.error(`${f.handle}: ${f.reason}`));
+                  }
+                  if (data?.skipped?.length > 0 && n === 0) {
+                    toast.info(data.skipped.map((s: { handle: string }) => s.handle).join(', ') + ' already in DB.');
+                  }
+                } catch (e) {
+                  toast.error('Something went wrong');
+                } finally {
+                  setTwitterFetchLoading(false);
+                }
+              }}
+            >
+              {twitterFetchLoading ? 'Fetching & saving…' : 'Fetch from Social API & save'}
             </Button>
           </CardContent>
         </Card>

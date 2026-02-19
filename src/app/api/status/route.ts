@@ -9,12 +9,22 @@ export async function GET() {
   const required = {
     NEXT_PUBLIC_SUPABASE_URL: !!process.env.NEXT_PUBLIC_SUPABASE_URL?.trim(),
     SUPABASE_SERVICE_ROLE_KEY: !!process.env.SUPABASE_SERVICE_ROLE_KEY?.trim(),
-    ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY?.trim(),
+    LLM: !!(
+      (process.env.AZURE_OPENAI_4o_mini_API_KEY?.trim() &&
+        process.env.AZURE_OPENAI_4o_mini_ENDPOINT?.trim() &&
+        process.env.AZURE_OPENAI_4o_mini_DEPLOYMENT?.trim()) ||
+      process.env.ANTHROPIC_API_KEY?.trim()
+    ),
   };
   const optional = {
+    AZURE_OPENAI_4o_mini_API_KEY: !!process.env.AZURE_OPENAI_4o_mini_API_KEY?.trim(),
+    AZURE_OPENAI_4o_mini_ENDPOINT: !!process.env.AZURE_OPENAI_4o_mini_ENDPOINT?.trim(),
+    AZURE_OPENAI_4o_mini_DEPLOYMENT: !!process.env.AZURE_OPENAI_4o_mini_DEPLOYMENT?.trim(),
+    ANTHROPIC_API_KEY: !!process.env.ANTHROPIC_API_KEY?.trim(),
     FIRECRAWL_API_KEY: !!process.env.FIRECRAWL_API_KEY?.trim(),
     SERPAPI_API_KEY: !!process.env.SERPAPI_API_KEY?.trim(),
     TWITTER_BEARER_TOKEN: !!process.env.TWITTER_BEARER_TOKEN?.trim(),
+    SOCIALAPI_API_KEY: !!process.env.SOCIALAPI_API_KEY?.trim(),
     PROXYCURL_API_KEY: !!process.env.PROXYCURL_API_KEY?.trim(),
     GITHUB_TOKEN: !!process.env.GITHUB_TOKEN?.trim(),
     LUMA_API_KEY: !!process.env.LUMA_API_KEY?.trim(),
@@ -60,9 +70,10 @@ export async function GET() {
       { path: "/api/entities", method: "GET", purpose: "List entities (optional ?search=)" },
       { path: "/api/entities/[id]", method: "GET", purpose: "Single entity with people, outreach" },
       { path: "/api/pipeline", method: "GET", purpose: "Pipeline rows (for Pipeline view)" },
-      { path: "/api/research", method: "POST", purpose: "Add company – needs ANTHROPIC_API_KEY" },
+      { path: "/api/research", method: "POST", purpose: "Add company – needs Azure OpenAI or ANTHROPIC_API_KEY" },
       { path: "/api/outreach", method: "GET", purpose: "Outreach history" },
       { path: "/api/luma/events", method: "GET", purpose: "Luma events (optional ?company=)" },
+      { path: "/api/twitter/fetch-and-save", method: "POST", purpose: "Fetch Twitter by handles via Social API & save (needs SOCIALAPI_API_KEY)" },
     ],
   });
 }

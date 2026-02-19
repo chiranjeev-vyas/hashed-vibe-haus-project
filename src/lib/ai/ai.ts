@@ -1,5 +1,5 @@
-import Anthropic from "@anthropic-ai/sdk";
-import type { AIInsights, SuggestedContact } from "@/lib/types";
+import { llmComplete } from "./llm";
+import type { AIInsights } from "@/lib/types";
 
 const SYSTEM_ANALYST = `You are an analyst for a web3 events company called HEM.
 Analyze the provided raw research data and return a JSON object with:
@@ -11,12 +11,6 @@ Analyze the provided raw research data and return a JSON object with:
 - key_hooks: array of 3 specific things to mention in outreach (recent tweet, event, announcement)
 
 Return only valid JSON, no markdown or extra text.`;
-
-function getClient(): Anthropic {
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) throw new Error("ANTHROPIC_API_KEY is not set");
-  return new Anthropic({ apiKey: key });
-}
 
 const CLEANUP_PROMPT = `Your previous response was not valid JSON. Return only a valid JSON object with:
 - overview (string)
@@ -60,7 +54,6 @@ export async function generateInsights(
   companyName: string,
   rawData: object
 ): Promise<AIInsights> {
-  const client = getClient();
   const userContent = `Company: ${companyName}\n\nRaw research data:\n${JSON.stringify(rawData, null, 2)}`;
   let lastText = "";
   let lastError: Error | null = null;
@@ -75,16 +68,11 @@ export async function generateInsights(
             { role: "user", content: CLEANUP_PROMPT },
           ];
 
-    const res = await client.messages.create({
-      model: "claude-sonnet-4-20250514",
-      max_tokens: 2000,
+    const text = await llmComplete({
       system: SYSTEM_ANALYST,
-      messages: messages as { role: "user"; content: string }[],
+      messages,
+      max_tokens: 2000,
     });
-    const text =
-      res.content[0].type === "text"
-        ? res.content[0].text
-        : "";
     lastText = text;
     if (!text.trim()) {
       lastError = new Error("Empty AI response");
@@ -133,7 +121,6 @@ const WRAPPER_TONES: Record<string, string> = {
 export async function generateOutreach(
   params: OutreachParams
 ): Promise<OutreachDraft> {
-  const client = getClient();
   const channelInstructions: Record<string, string> = {
     email:
       "Write a short professional email. Include a subject line. Start your response with a line 'SUBJECT: ...' then a blank line, then the body.",
@@ -164,14 +151,11 @@ Overview: ${params.overview}
 Contact: ${params.person.name}${params.person.role ? ` (${params.person.role})` : ""}
 Key hooks to use: ${params.hooks.join("; ")}`;
 
-  const res = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 1024,
+  const text = await llmComplete({
     system: sys,
     messages: [{ role: "user", content: user }],
+    max_tokens: 1024,
   });
-  const text =
-    res.content[0].type === "text" ? res.content[0].text : "";
   const subjectMatch = text.match(/SUBJECT:\s*(.+?)(?:\n|$)/i);
   const subject = subjectMatch ? subjectMatch[1].trim() : undefined;
   const body = subjectMatch
@@ -187,13 +171,10 @@ export async function generatePitchSuggestions(params: {
   wrapperType: string;
   priorities?: string[];
 }): Promise<{ pitches: string[] }> {
-  const client = getClient();
   const prioritiesText = params.priorities?.length
     ? `Ecosystem priorities to align with: ${params.priorities.join(", ")}.`
     : "Suggest 2-3 partnership pitch angles.";
-  const res = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 1024,
+  const text = await llmComplete({
     system:
       "You are a partnership lead for HEM (web3 events). Suggest short, specific pitch angles for outreach. Return only a JSON object with key 'pitches' (array of 2-4 strings). No markdown.",
     messages: [
@@ -202,8 +183,8 @@ export async function generatePitchSuggestions(params: {
         content: `Company: ${params.companyName}\nOverview: ${params.overview}\nWrapper: ${params.wrapperType}.\n${prioritiesText}`,
       },
     ],
+    max_tokens: 1024,
   });
-  const text = res.content[0].type === "text" ? res.content[0].text : "";
   try {
     const parsed = JSON.parse(text.replace(/^```json?\s*/i, "").replace(/\s*```$/i, "").trim()) as { pitches?: string[] };
     return { pitches: Array.isArray(parsed.pitches) ? parsed.pitches : [] };
@@ -218,10 +199,7 @@ export async function generateProposal(params: {
   overview: string;
   fitScore: number | null;
 }): Promise<{ body: string }> {
-  const client = getClient();
-  const res = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 2048,
+  const text = await llmComplete({
     system:
       "You write sponsorship proposals for HEM (web3 events). Include: brief intro, why they fit, tier options (Gold/Silver/Bronze), deliverables, and next steps. Professional tone.",
     messages: [
@@ -230,8 +208,8 @@ export async function generateProposal(params: {
         content: `Company: ${params.companyName}\nOverview: ${params.overview}\nSponsor fit score: ${params.fitScore ?? "N/A"}\n\nWrite a 1-page proposal.`,
       },
     ],
+    max_tokens: 2048,
   });
-  const text = res.content[0].type === "text" ? res.content[0].text : "";
   return { body: text.trim() };
 }
 
@@ -240,10 +218,7 @@ export async function generateFollowUp(params: {
   originalBody: string;
   followUpNumber: number;
 }): Promise<{ subject?: string; body: string }> {
-  const client = getClient();
-  const res = await client.messages.create({
-    model: "claude-sonnet-4-20250514",
-    max_tokens: 1024,
+  const text = await llmComplete({
     system:
       "You write brief, professional follow-up messages for HEM (web3 events). Keep it short. For email, start with SUBJECT: ... then body.",
     messages: [
@@ -252,9 +227,8 @@ export async function generateFollowUp(params: {
         content: `Company: ${params.companyName}. Follow-up #${params.followUpNumber}. Original message:\n${params.originalBody}\n\nWrite a short follow-up.`,
       },
     ],
+    max_tokens: 1024,
   });
-  const text =
-    res.content[0].type === "text" ? res.content[0].text : "";
   const subjectMatch = text.match(/SUBJECT:\s*(.+?)(?:\n|$)/i);
   const subject = subjectMatch ? subjectMatch[1].trim() : undefined;
   const body = subjectMatch
